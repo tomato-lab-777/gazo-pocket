@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="画像ポケット">
+<meta name="theme-color" content="#000000">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon.png">
+<title>画像ポケット</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+body{background:#000;color:#fff;font:16px/1.4 -apple-system,BlinkMacSystemFont,sans-serif;-webkit-user-select:none;user-select:none}
+button,input,textarea{font:inherit;color:inherit;border:0;outline:0;background:none}
+button{cursor:pointer}button:disabled{opacity:.35}
+[hidden]{display:none!important}
+header{position:sticky;top:0;z-index:2;background:rgba(0,0,0,.82);-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);padding:calc(env(safe-area-inset-top) + 8px) 16px 10px}
+.row{display:flex;justify-content:space-between;align-items:center;min-height:32px}
+.blue{color:#0a84ff}
+h1{font-size:30px;font-weight:700;margin-top:4px;word-break:break-all}
+main{padding:4px 16px 230px}
+.folders{background:#1c1c1e;border-radius:14px;overflow:hidden;margin-bottom:16px}
+.folder{display:flex;align-items:center;border-bottom:1px solid #2c2c2e}
+.folder:last-child{border:0}
+.folder .open{flex:1;text-align:left;padding:14px;display:flex;gap:12px;align-items:center;word-break:break-all}
+.folder .more{padding:14px 16px;color:#8e8e93}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:3px;margin:0 -16px}
+.cell{aspect-ratio:1;position:relative;background:#1c1c1e}
+.cell img{width:100%;height:100%;object-fit:cover;display:block;pointer-events:none}
+.cell.on img{opacity:.6}
+.cell.on::after{content:"✓";position:absolute;right:6px;bottom:6px;width:24px;height:24px;border-radius:50%;background:#0a84ff;border:2px solid #fff;font-size:13px;font-weight:700;display:flex;align-items:center;justify-content:center}
+.empty{color:#8e8e93;text-align:center;padding:48px 20px}
+footer{position:fixed;left:0;right:0;bottom:0;z-index:3;background:rgba(22,22,24,.94);-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);padding:10px 16px calc(env(safe-area-inset-bottom) + 10px)}
+.prompt{width:100%;text-align:left;background:#2c2c2e;border-radius:10px;padding:10px 12px;margin-bottom:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.main{width:100%;background:#0a84ff;border-radius:14px;padding:14px;font-weight:600}
+.tools{display:flex;justify-content:space-around;margin-bottom:10px}
+.red{color:#ff453a}
+.overlay{position:fixed;inset:0;z-index:10;background:rgba(0,0,0,.6);display:flex;align-items:flex-end;justify-content:center}
+.sheet{width:100%;max-width:520px;max-height:80vh;overflow:auto;background:#1c1c1e;border-radius:18px 18px 0 0;padding:18px 16px calc(env(safe-area-inset-bottom) + 16px)}
+.overlay.top{align-items:flex-start}
+.overlay.top .sheet{border-radius:0 0 18px 18px;padding-top:calc(env(safe-area-inset-top) + 18px)}
+.sheet h2{font-size:17px;text-align:center;margin-bottom:12px}
+.sheet p{color:#aeaeb2;font-size:14px;margin-bottom:12px;white-space:pre-wrap}
+.field{width:100%;background:#2c2c2e;border-radius:10px;padding:12px;margin-bottom:12px;-webkit-user-select:text;user-select:text}
+textarea.field{min-height:120px;resize:none}
+.item{display:flex;width:100%;background:#2c2c2e;border-radius:10px;margin-bottom:8px}
+.item button{padding:12px;text-align:left}
+.item .t{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.gray{width:100%;padding:12px;color:#0a84ff}
+#lock{position:fixed;inset:0;z-index:20;background:#000;display:flex;flex-direction:column;justify-content:center;padding:32px;text-align:center}
+#lock h1{margin-bottom:8px}#lock p{color:#8e8e93;margin-bottom:24px}
+#err{color:#ff453a;min-height:24px;margin:8px 0}
+#view{position:fixed;inset:0;z-index:15;background:#000;display:flex;align-items:center;justify-content:center}
+#view img{max-width:100%;max-height:100%}
+#toast{position:fixed;left:50%;top:calc(env(safe-area-inset-top) + 12px);transform:translateX(-50%);z-index:30;background:#2c2c2e;border-radius:20px;padding:10px 18px;font-size:14px;width:max-content;max-width:90vw}
+</style>
+</head>
+<body>
+<div id="lock">
+  <h1>画像ポケット</h1>
+  <p id="lockMsg"></p>
+  <form id="lockForm">
+    <input class="field" id="pw" type="password" placeholder="パスワード" autocomplete="off">
+    <input class="field" id="pw2" type="password" placeholder="もう一度入力" autocomplete="off" hidden>
+    <div id="err"></div>
+    <button class="main">OK</button>
+  </form>
+  <button class="gray" id="forgot" hidden>パスワードを忘れた</button>
+</div>
+
+<div id="app" hidden>
+  <header>
+    <div class="row"><button class="blue" id="back">‹ 戻る</button><span></span><button class="blue" id="newFolder">＋フォルダ</button></div>
+    <h1 id="title"></h1>
+  </header>
+  <main>
+    <div class="folders" id="folders"></div>
+    <div class="grid" id="grid"></div>
+    <div class="empty" id="empty">「画像を追加」か<br>「＋フォルダ」で始めます</div>
+  </main>
+  <footer>
+    <div class="tools" id="tools">
+      <button class="blue" id="zoom">拡大</button>
+      <button class="blue" id="move">移動</button>
+      <button class="red" id="del">削除</button>
+      <button class="blue" id="clear">選択解除</button>
+    </div>
+    <button class="prompt" id="promptBtn"></button>
+    <button class="main" id="action"></button>
+  </footer>
+</div>
+
+<div id="view" hidden><img alt=""></div>
+<div id="toast" hidden></div>
+<input type="file" id="file" accept="image/*" multiple hidden>
+
+<script>
+const $=s=>document.querySelector(s);
+const el=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e};
+let db,folders=[],prompts=[],images=[],cur=0,selected=new Set(),promptId=0,urls=[];
+
+/* ---------- 保存 ---------- */
+const open=()=>new Promise((ok,ng)=>{const r=indexedDB.open('gazo-pocket',1);
+  r.onupgradeneeded=()=>{const d=r.result;d.createObjectStore('meta');
+    d.createObjectStore('folders',{keyPath:'id',autoIncrement:true});
+    d.createObjectStore('prompts',{keyPath:'id',autoIncrement:true});
+    d.createObjectStore('images',{keyPath:'id',autoIncrement:true}).createIndex('folder','folder')};
+  r.onsuccess=()=>ok(r.result);r.onerror=()=>ng(r.error)});
+function tx(store,mode,fn){return new Promise((ok,ng)=>{const t=db.transaction(store,mode);const r=fn(t.objectStore(store));
+  t.oncomplete=()=>ok(r&&r.result);t.onerror=t.onabort=()=>ng(t.error)})}
+const all=s=>tx(s,'readonly',o=>o.getAll());
+const put=(s,v,k)=>tx(s,'readwrite',o=>o.put(v,k));
+const del=(s,k)=>tx(s,'readwrite',o=>o.delete(k));
+
+/* ---------- ロック ---------- */
+let auth,hiddenAt=0;
+const hex=b=>[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('');
+async function hash(pw,salt){
+  const k=await crypto.subtle.importKey('raw',new TextEncoder().encode(pw),'PBKDF2',false,['deriveBits']);
+  return hex(await crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',salt,iterations:200000},k,256));
+}
+function showLock(){
+  $('#lock').hidden=false;$('#app').hidden=true;$('#view').hidden=true;
+  document.querySelectorAll('.overlay').forEach(o=>o.remove());
+  $('#pw').value=$('#pw2').value='';$('#err').textContent='';
+  $('#lockMsg').textContent=auth?'パスワードを入力':'最初にパスワードを決めてください（4文字以上）';
+  $('#pw2').hidden=!!auth;$('#forgot').hidden=!auth;
+}
+$('#lockForm').onsubmit=async e=>{
+  e.preventDefault();const pw=$('#pw').value,err=$('#err');
+  if(auth){
+    if(await hash(pw,auth.salt)!==auth.hash){err.textContent='パスワードが違います';$('#pw').value='';return}
+  }else{
+    if(pw.length<4){err.textContent='4文字以上にしてください';return}
+    if(pw!==$('#pw2').value){err.textContent='2回の入力が一致しません';return}
+    const salt=crypto.getRandomValues(new Uint8Array(16));
+    auth={salt,hash:await hash(pw,salt)};await put('meta',auth,'auth');
+    navigator.storage?.persist?.();
+  }
+  document.activeElement.blur();$('#lock').hidden=true;$('#app').hidden=false;await load();
+};
+$('#forgot').onclick=async()=>{
+  if(!await ask('全データを消して作り直しますか？','保存した画像・フォルダ・指示文がすべて消えます。元に戻せません。','全部消す',true))return;
+  db.close();const r=indexedDB.deleteDatabase('gazo-pocket');r.onsuccess=()=>location.reload();
+};
+document.addEventListener('visibilitychange',()=>{
+  if(document.hidden)hiddenAt=Date.now();
+  else if(hiddenAt&&Date.now()-hiddenAt>5*60*1000&&auth)showLock();
+});
+
+/* ---------- 共通ダイアログ ---------- */
+function sheet(title,top){
+  const o=el('div','overlay'+(top?' top':'')),s=el('div','sheet');s.append(el('h2','',title));o.append(s);document.body.append(o);
+  return {o,s,close:()=>o.remove()};
+}
+function dialog({title,message,value,multi,ok,danger}){
+  return new Promise(res=>{
+    const d=sheet(title,value!=null);if(message)d.s.append(el('p','',message));
+    let input;if(value!=null){input=el(multi?'textarea':'input','field');input.value=value;d.s.append(input)}
+    const b=el('button','main',ok||'OK');if(danger)b.style.background='#ff453a';
+    const c=el('button','gray','キャンセル');
+    b.onclick=()=>{if(input&&!input.value.trim())return;d.close();res(input?input.value.trim():true)};
+    c.onclick=()=>{d.close();res(null)};
+    d.s.append(b,c);input?.focus();
+  });
+}
+const ask=(title,message,ok,danger)=>dialog({title,message,ok,danger});
+function choose(title,items){
+  return new Promise(res=>{
+    const d=sheet(title);
+    items.forEach(([label,val,cls])=>{const w=el('div','item'),b=el('button','t'+(cls?' '+cls:''),label);
+      b.onclick=()=>{d.close();res(val)};w.append(b);d.s.append(w)});
+    const c=el('button','gray','キャンセル');c.onclick=()=>{d.close();res(null)};d.s.append(c);
+  });
+}
+let toastTimer;
+function toast(t){const e=$('#toast');e.textContent=t;e.hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>e.hidden=true,3500)}
+
+/* ---------- 画面 ---------- */
+async function load(){
+  folders=await all('folders');prompts=await all('prompts');
+  if(cur&&!folders.some(f=>f.id===cur))cur=0;
+  images=await tx('images','readonly',o=>o.index('folder').getAll(cur));
+  selected=new Set([...selected].filter(id=>images.some(i=>i.id===id)));
+  render();
+}
+function render(){
+  urls.forEach(URL.revokeObjectURL);urls=[];
+  const here=folders.find(f=>f.id===cur);
+  $('#title').textContent=here?here.name:'すべてのフォルダ';
+  $('#back').style.visibility=here?'visible':'hidden';
+  const subs=folders.filter(f=>f.parent===cur).sort((a,b)=>a.name.localeCompare(b.name,'ja'));
+  const fl=$('#folders');fl.replaceChildren();fl.hidden=!subs.length;
+  subs.forEach(f=>{
+    const w=el('div','folder'),o=el('button','open'),m=el('button','more','•••');
+    o.append(el('span','','📁'),el('span','',f.name));
+    o.onclick=()=>go(f.id);m.onclick=()=>folderMenu(f);w.append(o,m);fl.append(w);
+  });
+  const g=$('#grid');g.replaceChildren();
+  images.forEach(i=>{
+    const c=el('div','cell'+(selected.has(i.id)?' on':'')),img=el('img');
+    const u=URL.createObjectURL(new Blob([i.thumb],{type:'image/jpeg'}));urls.push(u);img.src=u;c.append(img);
+    c.onclick=()=>{selected.has(i.id)?selected.delete(i.id):selected.add(i.id);c.classList.toggle('on');bar()};
+    g.append(c);
+  });
+  $('#empty').hidden=!!(subs.length||images.length);
+  bar();
+}
+function bar(){
+  const n=selected.size,p=prompts.find(x=>x.id===promptId);
+  $('#tools').hidden=!n;$('#zoom').disabled=n!==1;
+  $('#promptBtn').textContent='💬 指示文：'+(p?p.text.replace(/\s+/g,' '):'なし');
+  $('#action').textContent=n?`${n}枚をChatGPTへ共有`:'画像を追加';
+}
+function go(id){cur=id;selected.clear();scrollTo(0,0);load()}
+$('#back').onclick=()=>go(folders.find(f=>f.id===cur)?.parent||0);
+$('#clear').onclick=()=>{selected.clear();render()};
+
+/* ---------- フォルダ ---------- */
+$('#newFolder').onclick=async()=>{
+  const name=await dialog({title:'新しいフォルダ',value:'',ok:'作成'});
+  if(name){await put('folders',{name,parent:cur});load()}
+};
+const descendants=id=>[id,...folders.filter(f=>f.parent===id).flatMap(f=>descendants(f.id))];
+async function folderMenu(f){
+  const a=await choose(f.name,[['名前を変える','rename'],['削除','delete','red']]);
+  if(a==='rename'){const name=await dialog({title:'名前を変える',value:f.name});if(name){await put('folders',{...f,name});load()}}
+  if(a==='delete'){
+    if(!await ask(`「${f.name}」を削除しますか？`,'中のフォルダと画像もすべて消えます。元に戻せません。','削除する',true))return;
+    for(const id of descendants(f.id)){
+      const keys=await tx('images','readonly',o=>o.index('folder').getAllKeys(id));
+      for(const k of keys)await del('images',k);
+      await del('folders',id);
+    }
+    load();
+  }
+}
+const pathName=f=>f.parent?pathName(folders.find(x=>x.id===f.parent))+' / '+f.name:f.name;
+
+/* ---------- 画像 ---------- */
+async function thumbnail(file){
+  const u=URL.createObjectURL(file),img=new Image();img.src=u;
+  try{await img.decode()}finally{URL.revokeObjectURL(u)}
+  const s=Math.min(img.width,img.height),c=el('canvas');c.width=c.height=360;
+  c.getContext('2d').drawImage(img,(img.width-s)/2,(img.height-s)/2,s,s,0,0,360,360);
+  const b=await new Promise(r=>c.toBlob(r,'image/jpeg',.82));return b.arrayBuffer();
+}
+$('#file').onchange=async e=>{
+  const files=[...e.target.files];e.target.value='';let ng=0;const folder=cur;
+  for(const [n,f] of files.entries()){
+    toast(`追加中 ${n+1}/${files.length}`);
+    try{await put('images',{folder,name:f.name,type:f.type,data:await f.arrayBuffer(),thumb:await thumbnail(f)})}
+    catch(err){ng++}
+  }
+  toast(ng?`${ng}枚を追加できませんでした。空き容量と画像形式を確認してください`:`${files.length}枚を追加しました`);
+  load();
+};
+$('#action').onclick=()=>{
+  if(!selected.size){$('#file').click();return}
+  const files=images.filter(i=>selected.has(i.id)).map((i,n)=>
+    new File([i.data],i.name||`image${n+1}.jpg`,{type:i.type||'image/jpeg'}));
+  if(!navigator.canShare?.({files})){toast('この環境では共有できません。iPhoneのSafariかホーム画面から開いてください');return}
+  const p=prompts.find(x=>x.id===promptId);
+  if(p)navigator.clipboard?.writeText(p.text).then(()=>toast('指示文をコピーしました。ChatGPTに貼り付けてください'),
+    ()=>toast('指示文をコピーできませんでした'));
+  navigator.share({files}).catch(err=>{if(err.name!=='AbortError')toast('共有できませんでした。枚数を減らして試してください')});
+};
+$('#del').onclick=async()=>{
+  if(!await ask(`${selected.size}枚を削除しますか？`,'このアプリ内から消えます。「写真」アプリの元画像は残ります。','削除する',true))return;
+  for(const id of selected)await del('images',id);selected.clear();load();
+};
+$('#move').onclick=async()=>{
+  const list=[['すべてのフォルダ（一番上）',0],...folders.map(f=>[pathName(f),f.id]).sort((a,b)=>a[0].localeCompare(b[0],'ja'))].filter(x=>x[1]!==cur);
+  const to=await choose('移動先',list);if(to===null)return;
+  for(const i of images.filter(i=>selected.has(i.id)))await put('images',{...i,folder:to});
+  selected.clear();load();
+};
+$('#zoom').onclick=()=>{
+  const i=images.find(i=>selected.has(i.id)),u=URL.createObjectURL(new Blob([i.data],{type:i.type}));
+  urls.push(u);$('#view img').src=u;$('#view').hidden=false;
+};
+$('#view').onclick=()=>$('#view').hidden=true;
+
+/* ---------- 指示文 ---------- */
+$('#promptBtn').onclick=function openPrompts(){
+  const d=sheet('指示文');
+  const pick=id=>{promptId=id;d.close();bar()};
+  [{id:0,text:'なし'},...prompts].forEach(p=>{
+    const w=el('div','item'),t=el('button','t',(p.id===promptId?'✓ ':'')+p.text);t.onclick=()=>pick(p.id);w.append(t);
+    if(p.id){const m=el('button','blue','編集');m.onclick=async()=>{
+      d.close();const a=await choose(p.text.slice(0,30),[['内容を編集','edit'],['削除','delete','red']]);
+      if(a==='edit'){const text=await dialog({title:'指示文を編集',value:p.text,multi:true,ok:'保存'});if(text)await put('prompts',{...p,text})}
+      if(a==='delete'&&await ask('この指示文を削除しますか？',p.text,'削除する',true)){await del('prompts',p.id);if(promptId===p.id)promptId=0}
+      prompts=await all('prompts');bar();openPrompts();
+    };w.append(m)}
+    d.s.append(w);
+  });
+  const add=el('button','main','＋ 指示文を追加');add.onclick=async()=>{
+    d.close();const text=await dialog({title:'指示文を追加',value:'',multi:true,ok:'保存'});
+    if(text){promptId=await put('prompts',{text});prompts=await all('prompts')}bar();
+  };
+  const c=el('button','gray','閉じる');c.onclick=d.close;d.s.append(add,c);
+};
+
+(async()=>{
+  db=await open();auth=await tx('meta','readonly',o=>o.get('auth'));showLock();
+  if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+})();
+</script>
+</body>
+</html>
